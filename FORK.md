@@ -24,7 +24,8 @@ Upstream files the fork touches, and why:
 - `skills/README.md`, `_data/skills.yml`: index the fork's skills; the skills-contract lint
   requires it. All three carry the injection guard.
 - `docs/README.md`: links to the fork's reference pages.
-- `docs/reference/index.md`: lists the fork's reference pages so they appear in the site nav.
+- `docs/reference/index.md`: links the fork's reference pages from the Reference landing page
+  (the sidebar comes from each page's front matter).
 - `docs/reference/bug-shapes.md`: entry 20, appended so upstream numbering stays intact.
 - `README.md`: one line pointing here.
 
@@ -59,12 +60,12 @@ python3 scripts/steward_scan_prs.py --repos owner/repo1 owner/repo2 --dry-run
 # Scan one PR without posting (the GitHub Action runs this without --dry-run, so it posts)
 python3 scripts/steward_scan_prs.py --repos owner/repo --pr-number 123 --dry-run
 
-# Fleet-wide scan with config; add --dry-run to preview
+# Fleet-wide scan with config, preview only (drop --dry-run to post)
 python3 scripts/steward_scan_prs_config.py --config setup/pr-scan-repos.json --dry-run
 ```
 
-Without `--dry-run` the scanner posts public PR comments. `setup/pr-scan-repos.json` sets
-`post_comments: true`.
+Without `--dry-run` the scanner posts PR comments. In a config file, `post_comments` defaults to
+`true` when it is missing.
 
 See [skills/pr-scanner/SKILL.md](skills/pr-scanner/SKILL.md) and
 [docs/reference/pr-scanner.md](docs/reference/pr-scanner.md).

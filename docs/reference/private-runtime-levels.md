@@ -1,5 +1,5 @@
 ---
-title: Private Level 2/3 runtime
+title: "Private runtime: Level 2 scoreboard and Level 3 labels"
 layout: default
 parent: Reference
 nav_order: 13
