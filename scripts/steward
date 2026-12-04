@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# steward - run the local-only StewardOS review gate on the current clean,
+# committed Git branch. It collects exact-SHA evidence into a manifest and hands
+# the review back to the invoking agent; it never starts an agent of its own.
+#
+# Environment:
+#   STEWARD_RUNNER      review runner (default: steward_review.py beside this script)
+#   STEWARD_CONFIG_DIR  private per-repository overrides
+#                       (default: ${XDG_CONFIG_HOME:-~/.config}/steward-os/repositories)
+#
+# Exit status: 0 ready, 1 blocked or runner error, 2 usage or not reviewable.
+set -euo pipefail
+
+usage() {
+  printf '%s\n' 'Usage: steward'
+  printf '%s\n' 'Run a local-only StewardOS review of the current clean, committed Git branch.'
+}
+
+if [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; then
+  usage
+  exit 0
+fi
+if [ "$#" -ne 0 ]; then
+  usage >&2
+  exit 2
+fi
+if [ "$(git rev-parse --is-inside-work-tree 2>/dev/null)" != "true" ]; then
+  printf '%s\n' 'steward: run this command from a Git working tree' >&2
+  exit 2
+fi
+if ! tree_status=$(git status --porcelain); then
+  printf '%s\n' 'steward: git status failed; cannot confirm a clean tree' >&2
+  exit 2
+fi
+if [ -n "$tree_status" ]; then
+  printf '%s\n' 'steward: working tree is dirty; commit the intended review target first' >&2
+  exit 2
+fi
+
+# Resolve symlinks so an install link in ~/.local/bin still finds the checkout.
+src="${BASH_SOURCE[0]}"
+while [ -L "$src" ]; do
+  dir="$(cd -P "$(dirname "$src")" && pwd)"
+  src="$(readlink "$src")"
+  case "$src" in /*) ;; *) src="$dir/$src" ;; esac
+done
+script_dir="$(cd -P "$(dirname "$src")" && pwd)"
+
+repo_dir=$(git rev-parse --show-toplevel)
+runner=${STEWARD_RUNNER:-$script_dir/steward_review.py}
+config_dir=${STEWARD_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/steward-os/repositories}
+if [ ! -f "$runner" ]; then
+  printf 'steward: StewardOS review runner is unavailable: %s\n' "$runner" >&2
+  exit 1
+fi
+
+# A blocked manifest exits 1 but is still evidence; print it either way.
+status=0
+manifest_path=$(python3 "$runner" --repo-dir "$repo_dir" --config-dir "$config_dir") || status=$?
+if [ -z "$manifest_path" ]; then
+  printf '%s\n' 'steward: runner did not emit a manifest path' >&2
+  exit 1
+fi
+
+printf 'Steward manifest: %s\n' "$manifest_path"
+printf 'Review repository: %s\n' "$repo_dir"
+if [ "$status" -ne 0 ]; then
+  printf '%s\n' 'Steward status: blocked. Read the manifest, record the blocking evidence'
+  printf '%s\n' 'locally, and stop. Do not continue to a review conclusion.'
+  exit "$status"
+fi
+cat <<'EOF'
+This manifest is not a completed review. Continue the public hermes-pr-review
+procedure in the invoking agent using the repository and manifest paths above.
+Read the manifest and stop if blocked. Verify its exact Git state, inspect the
+diff and deterministic evidence, complete the primary and required independent
+adversarial passes, and write a local report bound to the same manifest.
+Do not create or alter GitHub objects, push, deploy, change settings, or access
+production credentials as part of this review.
+EOF
+exit "$status"

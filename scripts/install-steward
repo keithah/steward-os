@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# install-steward - link the steward commands and the pre-PR skills from this
+# checkout into the current user's PATH and agent skill directories.
+#
+#   scripts/install-steward            link everything that is not already present
+#   scripts/install-steward --dry-run  show what would change
+#   scripts/install-steward --force    replace existing entries (moved to STEWARD_BACKUP_DIR)
+#
+# Environment:
+#   STEWARD_BIN_DIR     command directory (default: ~/.local/bin)
+#   STEWARD_SKILL_DIRS  colon-separated skill directories
+#                       (default: ~/.claude/skills:~/.codex/skills:~/.agents/skills)
+#   STEWARD_BACKUP_DIR  where --force moves replaced entries
+#                       (default: ~/.local/state/steward-os/install-backups/<time>)
+#
+# Links point into this checkout, so `git pull` here updates every agent at once.
+# Hermes keeps its own curated steward-pr-gate; add ~/.hermes/skills to
+# STEWARD_SKILL_DIRS only if you want this copy there instead.
+set -euo pipefail
+
+dry_run=0
+force=0
+for arg in "$@"; do
+  case "$arg" in
+    --dry-run) dry_run=1 ;;
+    --force) force=1 ;;
+    -h|--help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) printf 'install-steward: unknown option %s\n' "$arg" >&2; exit 2 ;;
+  esac
+done
+
+root="$(cd -P "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+bin_dir=${STEWARD_BIN_DIR:-$HOME/.local/bin}
+IFS=: read -r -a skill_dirs <<< "${STEWARD_SKILL_DIRS:-$HOME/.claude/skills:$HOME/.codex/skills:$HOME/.agents/skills}"
+skills=(steward-pr-gate hermes-pr-review pr-scanner)
+backup_dir=${STEWARD_BACKUP_DIR:-$HOME/.local/state/steward-os/install-backups/$(date +%Y%m%d%H%M%S)}
+verb=linked
+[ "$dry_run" -eq 1 ] && verb="would link"
+
+run() {
+  if [ "$dry_run" -eq 1 ]; then printf '  would run: %s\n' "$*"; else "$@"; fi
+}
+
+link() {
+  local target=$1 dest=$2
+  if [ -L "$dest" ] && [ "$(readlink "$dest")" = "$target" ]; then
+    printf 'ok       %s\n' "$dest"
+    return
+  fi
+  if [ -e "$dest" ] || [ -L "$dest" ]; then
+    if [ "$force" -ne 1 ]; then
+      printf 'skipped  %s (exists; rerun with --force to replace it)\n' "$dest"
+      return
+    fi
+    # Back up outside the skill directory so agents do not load the copy.
+    local backup
+    backup="$backup_dir/$(printf '%s' "$dest" | sed 's|^/||; s|/|__|g')"
+    run mkdir -p "$backup_dir"
+    run mv "$dest" "$backup"
+    printf 'moved    %s -> %s\n' "$dest" "$backup"
+  fi
+  run mkdir -p "$(dirname "$dest")"
+  run ln -s "$target" "$dest"
+  printf '%s %s -> %s\n' "$verb" "$dest" "$target"
+}
+
+link "$root/scripts/steward" "$bin_dir/steward"
+link "$root/scripts/steward-scan" "$bin_dir/steward-scan"
+for dir in "${skill_dirs[@]}"; do
+  for skill in "${skills[@]}"; do
+    link "$root/skills/$skill" "$dir/$skill"
+  done
+done
+
+case ":$PATH:" in
+  *":$bin_dir:"*) ;;
+  *) printf 'note: %s is not on PATH\n' "$bin_dir" ;;
+esac
