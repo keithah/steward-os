@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import subprocess
 import sys
 import tempfile
 from collections.abc import Mapping
@@ -80,9 +81,13 @@ def active_repositories(client: GitHubClient, now: datetime) -> list[str]:
         full_name = repository.get("full_name")
         if not isinstance(full_name, str):
             continue
-        pulls = client.get_json(f"repos/{full_name}/pulls", {"state": "open", "per_page": "1"})
-        if isinstance(pulls, list) and pulls:
-            open_pr_repositories.add(full_name)
+        try:
+            pulls = client.get_json(f"repos/{full_name}/pulls", {"state": "open", "per_page": "1"})
+            if isinstance(pulls, list) and pulls:
+                open_pr_repositories.add(full_name)
+        except (subprocess.CalledProcessError, ValueError, json.JSONDecodeError):
+            # Skip repos that fail to fetch pulls (e.g., rate limits, permissions)
+            continue
     return select_active_repositories(repositories, open_pr_repositories, now)
 
 
