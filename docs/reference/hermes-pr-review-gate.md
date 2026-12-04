@@ -1,4 +1,5 @@
 ---
+title: Hermes PR review gate
 layout: default
 parent: Reference
 nav_order: 11
