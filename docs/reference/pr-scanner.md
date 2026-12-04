@@ -1,3 +1,10 @@
+---
+title: Steward PR scanner
+layout: default
+parent: Reference
+nav_order: 12
+---
+
 # Steward PR Scanner
 
 Scan all open pull requests across configured repositories, run the Steward review gate on each, and post review comments with findings.
@@ -35,7 +42,7 @@ python3 scripts/steward_scan_prs_config.py \
 
 ### GitHub Action (automatic)
 
-The included `.github/workflows/pr-scan.yml` runs hourly and on manual dispatch. It reads `setup/pr-scan-repos.json` by default, or accepts a comma-separated repo list on manual trigger.
+The included `.github/workflows/pr-scan.yml` runs on `pull_request_target` for every opened, synchronized, reopened, or ready-for-review pull request. It checks out the trusted base branch, scans only that pull request in the current repository (`--pr-number`), and **posts a public comment** without `--dry-run`. It does not read `setup/pr-scan-repos.json`. Each push adds a new comment; earlier Steward comments are not updated.
 
 ## CLI reference
 
@@ -44,10 +51,11 @@ The included `.github/workflows/pr-scan.yml` runs hourly and on manual dispatch.
 | Flag | Description |
 |------|-------------|
 | `--repos REPOS [REPOS ...]` | Repositories to scan (`owner/repo` format) |
+| `--pr-number N` | Scan only this pull request (used by the GitHub Action) |
 | `--config CONFIG` | Path to a steward review configuration file |
 | `--config-dir CONFIG_DIR` | Directory containing per-repository review configs |
-| `--work-dir WORK_DIR` | Working directory for PR checkouts (default: temp dir) |
-| `--output OUTPUT` | Path to write the summary report |
+| `--work-dir WORK_DIR` | Working directory for PR checkouts (default: `<tmp>/steward-pr-scan`) |
+| `--output OUTPUT` | Path to write the summary report (default: `~/.config/steward-os/pr-scan-summary.json`) |
 | `--dry-run` | Run the review but don't post comments to GitHub |
 
 ### `steward_scan_prs_config.py`

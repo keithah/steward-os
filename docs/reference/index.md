@@ -24,3 +24,9 @@ Look-it-up material, ordered from orientation to deep guardrails:
 - **[Security spine](security-spine.md)** — the guardrail patterns in detail.
 - **[Steward on Steward](steward-on-steward.md)** - how this repo runs on Steward today: the agents,
   how a change lands, the config, and what isn't running yet.
+- **[Hermes PR review gate](hermes-pr-review-gate.md)** — local-only, exact-SHA evidence before a
+  pull request (fork addition).
+- **[Steward PR scanner](pr-scanner.md)** — scan open pull requests and post review comments
+  (fork addition).
+- **[Private Level 2/3 runtime](private-runtime-levels.md)** — optional scoreboard, guarded labels,
+  and a read-only watchdog (fork addition).

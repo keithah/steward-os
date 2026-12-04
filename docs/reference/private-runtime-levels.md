@@ -1,3 +1,10 @@
+---
+title: Private Level 2/3 runtime
+layout: default
+parent: Reference
+nav_order: 13
+---
+
 # Private runtime: Level 2 scoreboard and Level 3 labels
 
 This reference describes an optional private runtime for Steward adopters. It is not enabled by this repository, does not include credentials, and does not install scheduled jobs.
