@@ -409,6 +409,26 @@ idea to bring parked items back.
 
 ---
 
+## 20. Moving offset-pagination snapshot
+
+**Shape:** A reader fetches page zero with an advertised total, then trusts a later page that
+reports a different total. Concurrent insertion, deletion, or reordering can shift offsets, so the
+aggregate can skip or duplicate records while still looking complete.
+
+**Why checks miss it:** Ordinary fixtures hold the collection still and use the same total on every
+page. Checking only that a later total does not decrease incorrectly treats a growing total as
+progress.
+
+**Catch it:** Require a stable snapshot boundary: an immutable cursor/version when the API offers
+one. Without one, hold the first advertised total for the entire read and fail on any change, but
+know that an unchanged total proves nothing: a delete plus an insert keeps the count and still
+shifts offsets. Prefer a stable sort key with keyset pagination over offsets. Exercise later-page total
+changes in **both directions** (`2 → 3` and `3 → 2`) and assert the reader fails before it publishes
+aggregate output. A maintenance/report command must emit no partial rows after that prerequisite
+fails.
+
+---
+
 _How to use this: skim it before a deep review so the shapes are fresh, and add to it when your
 project discovers a new recurring class. A catalog of the bugs that actually bite you is one of the
 highest-leverage documents a project keeps._
