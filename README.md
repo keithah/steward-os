@@ -2,6 +2,8 @@
 
 **An operating model for running a software project with an AI agent as a genuine co-maintainer.**
 
+> **Fork:** this is keithah/steward-os. See [FORK.md](FORK.md) for what it adds and how to install the pre-PR gate.
+
 Steward is not an application. It is a *system* — a set of playbooks, skills, and processes that let
 you drop an agent (or a team of agents) into any software project and have it help triage issues,
 review and merge pull requests, run quality gates, talk to your community, and keep the whole
