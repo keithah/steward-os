@@ -24,6 +24,7 @@ job_aliases:
 standalone:
   - project-system-setup
   - coding-principles
+  - hermes-pr-review
 
 # The injection guard (security spine, section 1). Every skill a model runs over
 # content someone outside the maintainers could have written opens with this text
@@ -55,6 +56,7 @@ reads_untrusted:
   - pr-triage
   - release-announce      # contributor-titled changelog entries reach the rendered draft
   - release-pipeline      # reads the PR, its handoff and linked issues
+  - hermes-pr-review      # reviews branch diffs and PR comments
   - triage-scoreboard     # the curated short-list is model work over item text
 
 # Skills that skip the guard, each with one of two reasons. no-model: the
