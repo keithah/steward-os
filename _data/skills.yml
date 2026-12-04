@@ -25,6 +25,7 @@ standalone:
   - project-system-setup
   - coding-principles
   - hermes-pr-review
+  - pr-scanner
 
 # The injection guard (security spine, section 1). Every skill a model runs over
 # content someone outside the maintainers could have written opens with this text
@@ -53,6 +54,7 @@ reads_untrusted:
   - issue-close-proposal
   - issue-triage
   - pr-deep-review
+  - pr-scanner            # reads open PR diffs from any contributor
   - pr-triage
   - release-announce      # contributor-titled changelog entries reach the rendered draft
   - release-pipeline      # reads the PR, its handoff and linked issues
