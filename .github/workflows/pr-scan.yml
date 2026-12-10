@@ -9,7 +9,7 @@ on:
 
 jobs:
   scan-pr:
-    runs-on: ubicloud-standard-2
+    runs-on: ubuntu-latest
     permissions:
       contents: read
       pull-requests: write
