@@ -107,6 +107,10 @@ def main() -> int:
     for status, count in sorted(status_counts.items()):
         print(f"  {status}: {count}")
 
+    # Fail closed, mirroring steward_scan_prs.main: a broken scan never reports green.
+    if any(r.get("status") == "error" for r in all_results):
+        print("❌ Scan failed for at least one entry; see errors above.", file=sys.stderr)
+        return 1
     return 0
 
 

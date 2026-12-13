@@ -88,7 +88,7 @@ class GitHubClientTests(unittest.TestCase):
                         "-f",
                         "per_page=100",
                     ],
-                    {"check": True, "capture_output": True, "text": True},
+                    {"check": True, "capture_output": True, "text": True, "timeout": 120},
                 )
             ],
         )
@@ -110,8 +110,8 @@ class GitHubClientTests(unittest.TestCase):
         self.assertEqual(
             calls,
             [
-                (["gh", "api", "--method", "POST", "repos/keithah/live/labels", "-f", "name=steward:size:S"], {"check": True, "capture_output": True, "text": True}),
-                (["gh", "api", "--method", "POST", "repos/keithah/live/issues/7/labels", "-f", "labels[]=steward:size:XL"], {"check": True, "capture_output": True, "text": True}),
+                (["gh", "api", "--method", "POST", "repos/keithah/live/labels", "-f", "name=steward:size:S"], {"check": True, "capture_output": True, "text": True, "timeout": 120}),
+                (["gh", "api", "--method", "POST", "repos/keithah/live/issues/7/labels", "-f", "labels[]=steward:size:XL"], {"check": True, "capture_output": True, "text": True, "timeout": 120}),
             ],
         )
 

@@ -4,7 +4,7 @@ description: >-
   Issue triage, PR review, quality gates, community, and the safety model that makes autonomous
   action trustworthy. Project-agnostic, installable, with a guided setup interview.
 
-remote_theme: just-the-docs/just-the-docs
+remote_theme: just-the-docs/just-the-docs@v0.12.0
 
 # Site (project page at https://nesquena.github.io/steward-os)
 url: "https://nesquena.github.io"
@@ -56,8 +56,15 @@ exclude:
   - bin/
   - lib/
   - test/
+  - tests/
+  - scripts/
+  - steward_runtime/
+  - fork/
   - setup/config.template.yaml
   - setup/config.yaml
+  - setup/pr-scan-repos.json
+  - setup/pr-scan-repos.example.json
+  - setup/hermes-review-config.example.json
   - README.md
   - CONTRIBUTING.md
   - LICENSE

@@ -2,9 +2,9 @@
 # Run the checks CI runs, one step at a time or all of them.
 #
 #   bin/ci              every step, in CI's order
-#   bin/ci contracts    unit, skills, config, anchor (lint.yml)
+#   bin/ci contracts    unit, python, skills, config, anchor (lint.yml)
 #   bin/ci site         build, links (ci.yml)
-#   bin/ci <step>...    named steps: unit skills config anchor build links
+#   bin/ci <step>...    named steps: unit python skills config anchor build links
 #
 # The workflows call these same steps, so a green local run is the CI run.
 set -euo pipefail
@@ -20,6 +20,7 @@ step_unit() {
   done
 }
 
+step_python() { python3 -m unittest discover -s tests; }
 step_skills() { bundle exec ./bin/skills-contract-lint; }
 step_config() { bundle exec ./bin/config-lint; }
 step_anchor() { bundle exec ./bin/anchor-lint; }
@@ -34,9 +35,9 @@ steps=()
 if [ $# -eq 0 ]; then set -- contracts site; fi
 for arg in "$@"; do
   case "$arg" in
-    contracts) steps+=(unit skills config anchor) ;;
+    contracts) steps+=(unit python skills config anchor) ;;
     site) steps+=(build links) ;;
-    unit|skills|config|anchor|build|links) steps+=("$arg") ;;
+    unit|python|skills|config|anchor|build|links) steps+=("$arg") ;;
     *) echo "bin/ci: unknown step '$arg'" >&2; exit 2 ;;
   esac
 done

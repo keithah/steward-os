@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -36,23 +37,48 @@ class ScanError(Exception):
     pass
 
 
+# Every subprocess gets an explicit timeout: a hung gh/git/network call must fail the scan
+# step, never hang the job until the platform default.
+GH_TIMEOUT_S = 120
+GIT_TIMEOUT_S = 600
+RM_TIMEOUT_S = 120
+
+
+def _valid_repository_name(repo: str) -> bool:
+    if not repo or repo.count("/") != 1:
+        return False
+    owner, name = repo.split("/")
+    def _part_ok(part: str) -> bool:
+        return bool(part) and part not in (".", "..") and all(c.isalnum() or c in "._-" for c in part)
+    return _part_ok(owner) and _part_ok(name)
+
+
 def list_open_prs(repo: str) -> list[dict]:
     """List all open pull requests for a repository using gh CLI."""
+    if not _valid_repository_name(repo):
+        raise ScanError(f"invalid repository name: {repo!r}")
     result = subprocess.run(
         ["gh", "pr", "list", "--repo", repo, "--state", "open", "--json", "number,title,headRefName,headRefOid,baseRefName,url"],
         check=True,
         capture_output=True,
         text=True,
+        timeout=GH_TIMEOUT_S,
     )
     return json.loads(result.stdout)
 
 
 def checkout_pr(repo: str, pr_number: int, work_dir: Path) -> Path:
     """Clone the repo and checkout a specific PR into a work directory."""
-    clone_dir = work_dir / f"pr-{pr_number}"
+    if not _valid_repository_name(repo):
+        raise ScanError(f"invalid repository name: {repo!r}")
+    # Containment: the clone dir must stay inside the resolved work dir (no symlink escape).
+    work_dir = work_dir.resolve()
+    clone_dir = (work_dir / f"pr-{pr_number}")
+    if not clone_dir.resolve().is_relative_to(work_dir):
+        raise ScanError("clone directory escapes the work directory")
     if clone_dir.exists():
         # Clean up existing directory
-        subprocess.run(["rm", "-rf", str(clone_dir)], check=True)
+        subprocess.run(["rm", "-rf", str(clone_dir)], check=True, timeout=RM_TIMEOUT_S)
 
     # Clone the repository
     subprocess.run(
@@ -60,6 +86,7 @@ def checkout_pr(repo: str, pr_number: int, work_dir: Path) -> Path:
         check=True,
         capture_output=True,
         text=True,
+        timeout=GIT_TIMEOUT_S,
     )
 
     # Fetch the PR
@@ -69,6 +96,7 @@ def checkout_pr(repo: str, pr_number: int, work_dir: Path) -> Path:
         check=True,
         capture_output=True,
         text=True,
+        timeout=GIT_TIMEOUT_S,
     )
 
     # Checkout the PR branch
@@ -78,6 +106,7 @@ def checkout_pr(repo: str, pr_number: int, work_dir: Path) -> Path:
         check=True,
         capture_output=True,
         text=True,
+        timeout=GIT_TIMEOUT_S,
     )
 
     return clone_dir
@@ -142,12 +171,28 @@ def run_review_on_pr(
 
 def post_pr_comment(repo: str, pr_number: int, body: str) -> None:
     """Post a review comment on a PR using gh CLI."""
+    if not _valid_repository_name(repo):
+        raise ScanError(f"invalid repository name: {repo!r}")
     subprocess.run(
         ["gh", "pr", "comment", str(pr_number), "--repo", repo, "--body", body],
         check=True,
         capture_output=True,
         text=True,
+        timeout=GH_TIMEOUT_S,
     )
+
+
+def _md_inline(value: object) -> str:
+    """One-line markdown-safe rendering of a contributor-controlled value: no backticks,
+    no newlines, so it cannot break out of a code span or inject structure."""
+    text = str(value)
+    text = text.replace("`", "'").replace("\r", " ").replace("\n", " ")
+    return text.strip()
+
+
+def _md_fence_safe(value: object) -> str:
+    """Fence-safe rendering: any run of backticks is broken up so stderr cannot close the fence."""
+    return re.sub(r"`{3,}", "` `", str(value))
 
 
 def format_review_comment(manifest: dict, pr_info: dict) -> str:
@@ -155,29 +200,29 @@ def format_review_comment(manifest: dict, pr_info: dict) -> str:
     lines = [
         "## 🤖 Steward PR Review",
         "",
-        f"**Repository:** {manifest.get('repository', 'unknown')}",
-        f"**Branch:** `{pr_info['headRefName']}`",
-        f"**Head SHA:** `{manifest.get('head_sha', 'unknown')[:8]}`",
-        f"**Base:** `{manifest.get('base_ref', 'unknown')}`",
-        f"**Lane:** {manifest.get('lane', 'unknown')}",
-        f"**Status:** {manifest.get('status', 'unknown')}",
+        f"**Repository:** {_md_inline(manifest.get('repository', 'unknown'))}",
+        f"**Branch:** `{_md_inline(pr_info.get('headRefName', 'unknown'))}`",
+        f"**Head SHA:** `{_md_inline(str(manifest.get('head_sha', 'unknown'))[:8])}`",
+        f"**Base:** `{_md_inline(manifest.get('base_ref', 'unknown'))}`",
+        f"**Lane:** {_md_inline(manifest.get('lane', 'unknown'))}",
+        f"**Status:** {_md_inline(manifest.get('status', 'unknown'))}",
         "",
     ]
 
     if manifest.get("evidence_gaps"):
         lines.append("### ⚠️ Evidence Gaps")
         for gap in manifest["evidence_gaps"]:
-            lines.append(f"- {gap}")
+            lines.append(f"- {_md_inline(gap)}")
         lines.append("")
 
     if manifest.get("commands"):
         lines.append("### 🔍 Quality Commands")
         for cmd in manifest["commands"]:
             status_icon = "✅" if cmd["status"] == "passed" else "❌"
-            lines.append(f"- {status_icon} **{cmd['id']}**: {cmd['status']}")
+            lines.append(f"- {status_icon} **{_md_inline(cmd.get('id', 'unknown'))}**: {_md_inline(cmd.get('status', 'unknown'))}")
             if cmd.get("stderr") and cmd["status"] == "failed":
                 # Include first few lines of stderr for context
-                stderr_lines = cmd["stderr"].strip().split("\n")[:5]
+                stderr_lines = _md_fence_safe(cmd["stderr"]).strip().split("\n")[:5]
                 lines.append("  ```")
                 for stderr_line in stderr_lines:
                     lines.append(f"  {stderr_line}")
@@ -187,7 +232,7 @@ def format_review_comment(manifest: dict, pr_info: dict) -> str:
     if manifest.get("skipped_checks"):
         lines.append("### ⏭️ Skipped Checks")
         for check in manifest["skipped_checks"]:
-            lines.append(f"- **{check['id']}**: {check['reason']}")
+            lines.append(f"- **{_md_inline(check.get('id', 'unknown'))}**: {_md_inline(check.get('reason', ''))}")
         lines.append("")
 
     lines.append("---")
@@ -211,9 +256,10 @@ def scan_repository(
 
     try:
         prs = list_open_prs(repo)
-    except subprocess.CalledProcessError as error:
-        print(f"❌ Failed to list PRs for {repo}: {error.stderr}", file=sys.stderr)
-        return []
+    except Exception as error:
+        # A failed listing is an error result (fails the run closed below), never an empty success.
+        print(f"❌ Failed to list PRs for {repo}: {error}", file=sys.stderr)
+        return [{"repo": repo, "pr_number": pr_number, "status": "error", "error": f"list_failed: {error}"}]
 
     if not prs:
         print(f"✅ No open PRs found in {repo}")
@@ -335,8 +381,8 @@ def main() -> int:
     parser.add_argument(
         "--work-dir",
         type=Path,
-        default=Path(tempfile.gettempdir()) / "steward-pr-scan",
-        help="Working directory for PR checkouts (default: temp dir)",
+        default=None,
+        help="Working directory for PR checkouts (default: a fresh private temp directory)",
     )
     parser.add_argument(
         "--output",
@@ -358,7 +404,9 @@ def main() -> int:
         print("❌ No repositories specified. Use --repos or provide a config.", file=sys.stderr)
         return 1
 
-    # Create work directory
+    # Create work directory: unpredictable private dir by default (never a predictable shared path).
+    if args.work_dir is None:
+        args.work_dir = Path(tempfile.mkdtemp(prefix="steward-pr-scan-"))
     args.work_dir.mkdir(parents=True, exist_ok=True)
 
     print(f"🔍 Steward PR Scanner")
@@ -396,6 +444,11 @@ def main() -> int:
     for status, count in sorted(status_counts.items()):
         print(f"  {status}: {count}")
 
+    # Fail closed: a broken scan (auth, clone, gh outage) must never report green.
+    errors = [r for r in all_results if r.get("status") == "error"]
+    if errors:
+        print(f"❌ Scan failed for {len(errors)} entr(ies); see errors above.", file=sys.stderr)
+        return 1
     return 0
 
 
