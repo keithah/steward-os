@@ -1,6 +1,6 @@
 ---
 name: pr-scanner
-description: Use when scanning all open pull requests across multiple repositories. Runs steward review on each PR and posts review comments with findings.
+description: Use when scanning open pull requests across multiple repositories. Runs steward review on each PR and posts review comments with findings.
 ---
 
 # PR Scanner
@@ -21,7 +21,7 @@ description: Use when scanning all open pull requests across multiple repositori
 >
 > Rules: [injection guard](../../docs/reference/security-spine.md#1-injection-guard-read-can-never-change-do).
 
-Use this procedure to scan all open pull requests across configured repositories, run the Steward review gate on each, and post review comments with findings.
+Use this procedure to scan open pull requests across configured repositories, run the Steward review gate on each, and post review comments with findings.
 
 ## Prerequisites
 
@@ -33,7 +33,7 @@ Use this procedure to scan all open pull requests across configured repositories
 ## Safety boundary
 
 - The scanner posts review comments on PRs but does not modify PR state (no labels, merges, closes, or approvals).
-- PR checkouts are isolated in a temporary work directory and cleaned up between scans.
+- PR checkouts go to `<work-dir>/pr-N` (default `<tmp>/steward-pr-scan`) and stay on disk until the slot is reused. A review error is posted publicly as an `error` comment when posting is on; see the known limits.
 - Use `--dry-run` to verify behavior before posting real comments.
 - The scanner uses `gh` CLI for all GitHub API access — no tokens are stored in config files.
 
@@ -51,9 +51,10 @@ python3 scripts/steward_scan_prs.py \
 
 Flags:
 - `--repos REPOS [REPOS ...]` — Repositories to scan (`owner/repo` format)
+- `--pr-number N` — Scan only this pull request (used by the GitHub Action)
 - `--config CONFIG` — Path to a steward review configuration file
 - `--config-dir CONFIG_DIR` — Directory containing per-repository review configs
-- `--work-dir WORK_DIR` — Working directory for PR checkouts (default: temp dir)
+- `--work-dir WORK_DIR` — Working directory for PR checkouts (default: `<tmp>/steward-pr-scan`)
 - `--output OUTPUT` — Path to write the summary report (default: `~/.config/steward-os/pr-scan-summary.json`)
 - `--dry-run` — Run the review but don't post comments to GitHub
 
@@ -91,7 +92,7 @@ Flags:
 
 ### GitHub Action (automatic)
 
-The included `.github/workflows/pr-scan.yml` runs automatically for each PR when it is opened, updated (`synchronize`), reopened, or marked ready for review. It uses `pull_request_target` so fork PRs can receive comments, but checks out only the trusted base branch and does not execute PR-authored code. The scanner fetches the PR for inspection and posts the Steward review comment using the workflow's `GITHUB_TOKEN`.
+The included `.github/workflows/pr-scan.yml` runs automatically for each PR when it is opened, updated (`synchronize`), reopened, or marked ready for review. It uses `pull_request_target` so fork PRs can receive comments, but checks out only the trusted base branch and does not execute PR-authored code. The scanner fetches the PR for inspection and posts the Steward review comment using the workflow's `GITHUB_TOKEN`. It scans only that PR (`--pr-number`), does not read `setup/pr-scan-repos.json`, and posts without `--dry-run`. Read the [known limits](../../docs/reference/pr-scanner.md#known-limits) before relying on it.
 
 No repository secret is required. The workflow grants `contents: read` and `pull-requests: write` permissions.
 
@@ -137,8 +138,8 @@ The scanner writes a JSON summary to `~/.config/steward-os/pr-scan-summary.json`
 
 ## Workflow
 
-1. **List PRs** — The scanner uses `gh pr list` to find all open PRs on configured repositories.
-2. **Checkout each PR** — For each PR, the scanner clones the repository and checks out the PR branch into an isolated work directory.
+1. **List PRs** — The scanner uses `gh pr list` to find open PRs on configured repositories (first 30 per repository; see the [known limits](../../docs/reference/pr-scanner.md#known-limits)).
+2. **Checkout each PR** — For each PR, the scanner clones the repository and checks out the PR branch into `<work-dir>/pr-N`.
 3. **Run steward review** — The scanner runs `steward_review.py` on each PR checkout, producing a manifest with status, lane, and command results.
 4. **Post review comment** — The scanner formats the manifest into a structured review comment and posts it on the PR using `gh pr comment`.
 5. **Write summary** — The scanner writes a JSON summary report of all scanned PRs.
@@ -151,33 +152,45 @@ The scanner writes a JSON summary to `~/.config/steward-os/pr-scan-summary.json`
 
 ## Example usage
 
+### Installed command
+
+After `scripts/install-steward`, `steward-scan` scans the current branch's open PR, or every open PR with `--all`. It posts comments unless you pass `--dry-run`.
+
+```sh
+steward-scan --dry-run
+```
+
 ### Scan a single repository (dry run)
 
 ```sh
 python3 scripts/steward_scan_prs.py \
-  --repos keithah/steward-os \
+  --repos owner/repo \
   --dry-run
 ```
 
-### Scan multiple repositories
+### Scan multiple repositories (posts comments)
 
 ```sh
+# Posts a comment on every open PR in both repositories; add --dry-run to preview
 python3 scripts/steward_scan_prs.py \
-  --repos keithah/steward-os keithah/unifi-mcp \
+  --repos owner/repo1 owner/repo2 \
   --output /tmp/scan-summary.json
 ```
 
 ### Fleet-wide scan with config
 
 ```sh
+# Preview first; drop --dry-run to post a comment on every open PR in every listed repo
 python3 scripts/steward_scan_prs_config.py \
-  --config setup/pr-scan-repos.json
+  --config setup/pr-scan-repos.json \
+  --dry-run
 ```
 
-### Use custom review configuration
+### Use custom review configuration (posts comments)
 
 ```sh
+# Posts a comment on every open PR in the repository; add --dry-run to preview
 python3 scripts/steward_scan_prs.py \
-  --repos keithah/steward-os \
+  --repos owner/repo \
   --config /path/to/review-config.json
 ```
