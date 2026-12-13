@@ -139,6 +139,19 @@ def run_review_on_pr(
             config = builtin_config(repo_dir)
             config_source = "builtin-default"
 
+        # Mechanical no-exec guard: a private config declaring enabled commands executes
+        # reviewed (contributor) code in this checkout. That is only ever legitimate where a
+        # human operator deliberately opted in out-of-band; CI never sets the env var, so a
+        # misconfigured workflow cannot turn the token-bearing scanner into a code runner.
+        enabled_commands = [
+            c for c in config["review"].get("commands", []) if c.get("execution") in ("safe", "sandbox")
+        ]
+        if enabled_commands and os.environ.get("STEWARD_ALLOW_COMMAND_EXECUTION") != "1":
+            raise ReviewError(
+                "refusing to execute review commands in a PR checkout without "
+                "STEWARD_ALLOW_COMMAND_EXECUTION=1 (set out-of-band by a human operator)"
+            )
+
         manifest = git_state(repo_dir, config["repository"]["base_ref"])
         manifest.update(
             {
