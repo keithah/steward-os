@@ -357,6 +357,26 @@ class ShapeTest < Minitest::Test
     assert_match(/3600/, v.message)
   end
 
+  def test_job_with_a_malformed_every_duration_is_an_error
+    cfg = Marshal.load(Marshal.dump(TEMPLATE))
+    cfg['scheduled_jobs']['jobs'][0]['every'] = 'banana'
+    assert_includes rules(check(cfg)), :job_schedule_blank
+  end
+
+  def test_job_with_a_malformed_cron_is_an_error
+    cfg = Marshal.load(Marshal.dump(TEMPLATE))
+    cfg['scheduled_jobs']['jobs'][0].delete('every')
+    cfg['scheduled_jobs']['jobs'][0]['cron'] = 'whenever'
+    assert_includes rules(check(cfg)), :job_schedule_blank
+  end
+
+  def test_job_with_a_four_field_cron_is_an_error
+    cfg = Marshal.load(Marshal.dump(TEMPLATE))
+    cfg['scheduled_jobs']['jobs'][0].delete('every')
+    cfg['scheduled_jobs']['jobs'][0]['cron'] = '30 8 * *'
+    assert_includes rules(check(cfg)), :job_schedule_blank
+  end
+
   def test_missing_cron_on_a_job_is_not_a_missing_key
     cfg = Marshal.load(Marshal.dump(TEMPLATE))
     cfg['scheduled_jobs']['jobs'] = [{ 'name' => 'a', 'every' => '1h', 'enabled' => false }]

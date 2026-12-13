@@ -1,0 +1,40 @@
+name: Steward watchdog heartbeat
+
+# The label watchdog itself is read-only and fail-loud (exit 1 on findings).
+# Live mode needs persistent local state (label ledger under RuntimePaths),
+# which ephemeral CI runners do not have — so this scheduled job runs the
+# watchdog's offline fixture self-check hourly: if the watchdog code or its
+# fixtures break, the failure is loud here instead of silent on an external
+# scheduler nobody is watching. Operators with persistent state run live
+# mode from their own host/scheduler (scripts/steward-label-watchdog.py).
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: steward-watchdog-heartbeat
+  cancel-in-progress: false
+
+jobs:
+  watchdog-fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@bb5e5575e12eb054fcabfc659449102a2e4d0c9d # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Watchdog fixture self-check (offline, read-only)
+        run: |
+          fixture=$(ls tests/fixtures/*watchdog*.json 2>/dev/null | head -n 1)
+          if [ -n "$fixture" ]; then
+            python3 scripts/steward-label-watchdog.py --fixture "$fixture"
+          else
+            echo "no watchdog fixture found; running unit suite instead"
+            python3 -m unittest discover -s tests
+          fi

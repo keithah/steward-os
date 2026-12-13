@@ -20,7 +20,7 @@ class GitHubClient:
         command = ["gh", "api", "--method", "GET", path]
         for key, value in (params or {}).items():
             command.extend(["-f", f"{key}={value}"])
-        result = self._runner(command, check=True, capture_output=True, text=True)
+        result = self._runner(command, check=True, capture_output=True, text=True, timeout=120)
         return json.loads(result.stdout)
 
     def _require_size_label(self, label: str) -> None:
@@ -35,6 +35,7 @@ class GitHubClient:
             check=True,
             capture_output=True,
             text=True,
+            timeout=120,
         )
 
     def add_label(self, repository: str, number: int, label: str) -> None:
@@ -45,4 +46,5 @@ class GitHubClient:
             check=True,
             capture_output=True,
             text=True,
+            timeout=120,
         )

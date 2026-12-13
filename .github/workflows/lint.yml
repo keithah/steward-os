@@ -28,6 +28,8 @@ jobs:
       # Each step is a bin/ci step, so `bin/ci contracts` runs the same thing locally.
       - name: Unit tests
         run: bin/ci unit
+      - name: Python tests
+        run: bin/ci python
       - name: Skills-contract lint
         run: bin/ci skills
       - name: Config-contract lint

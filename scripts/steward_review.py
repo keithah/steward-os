@@ -72,6 +72,7 @@ def _git(repo_dir: Path, *args: str) -> str:
         check=True,
         text=True,
         capture_output=True,
+        timeout=120,
     ).stdout.strip()
 
 
@@ -110,6 +111,7 @@ def _default_base_ref(repo_dir: Path) -> str:
         cwd=repo_dir,
         text=True,
         capture_output=True,
+        timeout=60,
     )
     candidates = []
     if remote_head.returncode == 0 and remote_head.stdout.strip().startswith("origin/"):
@@ -120,6 +122,7 @@ def _default_base_ref(repo_dir: Path) -> str:
             ["git", "rev-parse", "--verify", "--quiet", f"{candidate}^{{commit}}"],
             cwd=repo_dir,
             capture_output=True,
+            timeout=60,
         ).returncode == 0:
             return candidate
     raise ReviewError("cannot determine a local default branch; provide a private repository configuration")

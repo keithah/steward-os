@@ -305,6 +305,7 @@ module ConfigContract
         actual = job['every'].nil? ? job['cron'] : job['every']
         next [err(:job_schedule_blank, "scheduled_jobs.jobs[#{i}]",
                   "job '#{name}' sets every: or cron: but its value is not a non-blank string " \
+                  "with a schedulable shape (every: duration like 6h; cron: five fields) " \
                   "(got #{actual.inspect}) — that is not a schedule")]
       end
 
@@ -313,15 +314,28 @@ module ConfigContract
   end
 
   # A job carries a usable schedule when exactly one of every:/cron: is present
-  # AND that one's value is a non-blank string. Used by both the schedule lint
-  # and watchdog_enabled? so an unschedulable watchdog can't satisfy the
-  # watchdog-dependent rules.
+  # AND that one's value is a non-blank string with a schedulable shape:
+  # `every:` is a duration (`30s`, `15m`, `6h`, `24h`); `cron:` is a five-field
+  # expression of digits, wildcards, lists, ranges, and steps. Used by both the
+  # schedule lint and watchdog_enabled? so an unschedulable watchdog (e.g.
+  # `every: banana`) can't satisfy the watchdog-dependent rules.
+  EVERY_DURATION = /\A[1-9]\d*[smhd]\z/
+  CRON_FIELD = %r{\A[\d*][\d*,\-/]*\z}
+
   def self.schedule_valid?(job)
     return false unless job.is_a?(Hash)
     return false unless %w[every cron].count { |k| job.key?(k) } == 1
 
-    value = job['every'].nil? ? job['cron'] : job['every']
-    value.is_a?(String) && !blank?(value)
+    if job.key?('every') && !job['every'].nil?
+      value = job['every']
+      return value.is_a?(String) && value.match?(EVERY_DURATION)
+    end
+
+    value = job['cron']
+    return false unless value.is_a?(String) && !blank?(value)
+
+    fields = value.strip.split(/\s+/)
+    fields.length == 5 && fields.all? { |f| f.match?(CRON_FIELD) }
   end
 
   # Dotted-path read for non-list paths. List members are walked explicitly.
